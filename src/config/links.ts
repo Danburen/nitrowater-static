@@ -13,6 +13,9 @@ const DEFAULT_PROFILE_URL = 'https://github.com/Danburen'
 const DEFAULT_STATIC_REPO_URL = 'https://github.com/Danburen/nitrowater-static'
 const BEIAN_URL = 'https://beian.miit.gov.cn/'
 const GONGAN_QUERY_URL = 'https://beian.mps.gov.cn/#/query/webSearch?code='
+// 江苏站点的公安备案展示文案；VITE_GONGAN_NO 只放纯编号，查询链接与展示文案共用它。
+const GONGAN_LABEL_PREFIX = '苏公网安备'
+const GONGAN_LABEL_SUFFIX = '号'
 
 function orDefault(value: string | undefined, fallback: string): string {
   return value && value.trim() ? value.trim() : fallback
@@ -32,6 +35,7 @@ export const links = {
   beianNo,
   beianUrl: BEIAN_URL,
   gonganNo,
+  gonganText: gonganNo ? `${GONGAN_LABEL_PREFIX}${gonganNo}${GONGAN_LABEL_SUFFIX}` : '',
   // Explicit URL wins; otherwise build a query URL from the number.
   gonganUrl: gonganUrl || (gonganNo ? `${GONGAN_QUERY_URL}${encodeURIComponent(gonganNo)}` : ''),
 } as const

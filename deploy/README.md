@@ -46,6 +46,8 @@ gh variable set VITE_GONGAN_NO -R Danburen/nitrowater-static --body 'xxxxxxxxxxx
 gh workflow run build.yml -R Danburen/nitrowater-static
 ```
 
+`VITE_GONGAN_NO` 只填纯编号（不含「苏公网安备」和「号」），页脚会拼成 `苏公网安备<编号>号` 并前置标识图 `public/gongan-beian.png`（从备案平台下载的 PNG，覆盖该文件即可，无需改代码）。备案号与标识图都是构建期产物：改任一处都要重跑 `build.yml` 并在服务器上重新 pull portal。
+
 Environment Secrets（`Settings → Environments → app_nitrowater_static_deploy`）：
 
 - 必填：`SSH_HOST`、`SSH_USER`、`SSH_KEY`（私钥全文）
