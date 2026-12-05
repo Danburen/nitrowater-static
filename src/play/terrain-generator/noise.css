@@ -1,0 +1,50 @@
+.lab-params {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 560px;
+    margin: 10px 0 12px;
+}
+
+.param-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.param-head label {
+    font-weight: 600;
+}
+
+.param-head output {
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+}
+
+.param input[type="range"] {
+    width: 100%;
+    margin: 6px 0 2px;
+}
+
+.param .hint {
+    margin: 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.param .hint code {
+    color: #334155;
+}
+
+.lab-stats {
+    margin: 8px 0;
+    color: #334155;
+    font-size: 13px;
+}
+
+.lab-link {
+    margin-left: 8px;
+    font-size: 13px;
+}

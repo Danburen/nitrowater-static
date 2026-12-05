@@ -8,6 +8,9 @@
 
 const DEFAULT_DOCS_URL = 'https://docs.nitrowater.cn/plugin/velochatx/'
 const DEFAULT_TOOLS_URL = 'https://tools.nitrowater.cn/'
+// The Nitro Battle bundle is mounted on the main-domain edge at this path.
+// See deploy/docker/docker-compose.yml (service `nitro-battle`, VIRTUAL_PATH).
+const DEFAULT_NITRO_BATTLE_URL = 'https://nitrowater.cn/play/demo/nitro-battle/'
 const DEFAULT_GITHUB_URL = 'https://github.com/danburen/nitrowater'
 const DEFAULT_PROFILE_URL = 'https://github.com/Danburen'
 const DEFAULT_STATIC_REPO_URL = 'https://github.com/Danburen/nitrowater-static'
@@ -28,6 +31,7 @@ const gonganUrl = import.meta.env.VITE_GONGAN_URL?.trim()
 export const links = {
   docs: orDefault(import.meta.env.VITE_DOCS_URL, DEFAULT_DOCS_URL),
   tools: orDefault(import.meta.env.VITE_TOOLS_URL, DEFAULT_TOOLS_URL),
+  nitroBattle: orDefault(import.meta.env.VITE_NITRO_BATTLE_URL, DEFAULT_NITRO_BATTLE_URL),
   github: orDefault(import.meta.env.VITE_GITHUB_URL, DEFAULT_GITHUB_URL),
   profile: orDefault(import.meta.env.VITE_GITHUB_PROFILE_URL, DEFAULT_PROFILE_URL),
   staticRepo: orDefault(import.meta.env.VITE_STATIC_REPO_URL, DEFAULT_STATIC_REPO_URL),

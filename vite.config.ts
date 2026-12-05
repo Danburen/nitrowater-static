@@ -8,4 +8,15 @@ export default defineConfig({
   // direct outbound links, so no server-side rewrite is needed anywhere.
   base: './',
   plugins: [vue(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        play: 'play/index.html',
+        terrainVoronoi: 'play/terrain-generator/voronoi/index.html',
+        terrainNoise: 'play/terrain-generator/noise/index.html',
+        nitroBattleRedirect: 'play/demo/nitro-battle/index.html',
+      },
+    },
+  },
 })

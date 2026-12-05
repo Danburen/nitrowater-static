@@ -42,6 +42,7 @@ jobs:
         env:
           VITE_DOCS_URL: ${{ vars.VITE_DOCS_URL }}
           VITE_TOOLS_URL: ${{ vars.VITE_TOOLS_URL }}
+          VITE_NITRO_BATTLE_URL: ${{ vars.VITE_NITRO_BATTLE_URL }}
           VITE_GITHUB_URL: ${{ vars.VITE_GITHUB_URL }}
           VITE_GITHUB_PROFILE_URL: ${{ vars.VITE_GITHUB_PROFILE_URL }}
           VITE_STATIC_REPO_URL: ${{ vars.VITE_STATIC_REPO_URL }}

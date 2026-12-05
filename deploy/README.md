@@ -1,6 +1,6 @@
 # 部署说明 — nitrowater-static
 
-门户（本仓构建）、文档（`nitrowater-plugin-docs`）、工具箱（`nitrowater` 的 tools target）三个静态 nginx 镜像。
+门户（本仓构建）、文档（`nitrowater-plugin-docs`）、工具箱（`nitrowater` 的 tools target）与 Nitro Battle 静态包。
 
 ## 1. 前置
 
@@ -66,7 +66,7 @@ $COMPOSE up -d --no-build portal
 仓库 Variables（`Settings → Secrets and variables → Actions → Variables`）：
 
 - 必填：`VITE_BEIAN_NO`、`VITE_GONGAN_NO`
-- 可选：`VITE_GONGAN_URL`、`VITE_DOCS_URL`、`VITE_TOOLS_URL`、`VITE_GITHUB_URL`、`VITE_GITHUB_PROFILE_URL`、`VITE_STATIC_REPO_URL`、`DEPLOY_ROOT`
+- 可选：`VITE_GONGAN_URL`、`VITE_DOCS_URL`、`VITE_TOOLS_URL`、`VITE_NITRO_BATTLE_URL`、`VITE_GITHUB_URL`、`VITE_GITHUB_PROFILE_URL`、`VITE_STATIC_REPO_URL`、`DEPLOY_ROOT`
 
 ```bash
 gh variable set VITE_BEIAN_NO -R Danburen/nitrowater-static --body '粤ICP备xxxxxxxx号'

@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+/* 极简 demo 样式；后续可用 Tailwind 工具类逐步替换 */
+body {
+    padding: 16px;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.controls input {
+    width: 140px;
+    padding: 4px 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.controls button {
+    padding: 4px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.controls .check {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.controls .check input {
+    width: auto;
+    margin: 0;
+}
+
+canvas {
+    display: block;
+    border: 1px solid #ccc;
+    max-width: 100%;
+    height: auto;
+}

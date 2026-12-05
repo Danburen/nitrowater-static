@@ -10,6 +10,7 @@ const logoUrl = `${import.meta.env.BASE_URL}favicon.svg`
 /** Single-page portal: home stays local, the other entries leave to their own origins. */
 const nav = [
   { href: './', label: '首页', external: false },
+  { href: 'play/', label: '实验室', external: false },
   { href: links.docs, label: '插件文档', external: true },
   { href: links.tools, label: '离线工具箱', external: true },
 ] as const
@@ -24,12 +25,12 @@ const nav = [
         <span class="hidden rounded border border-line px-1.5 py-0.5 text-[10px] tracking-[0.08em] text-faint sm:inline">STATIC</span>
       </a>
 
-      <nav class="ml-auto flex items-center gap-1" aria-label="主导航">
+      <nav class="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="主导航">
         <a
           v-for="item in nav"
           :key="item.label"
           :href="item.href"
-          class="rounded-lg px-2 py-1.5 text-xs text-dim no-underline transition hover:bg-soft hover:text-ink sm:px-3 sm:text-[13px]"
+          class="shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs text-dim no-underline transition hover:bg-soft hover:text-ink sm:px-3 sm:text-[13px]"
           :target="item.external ? '_blank' : undefined"
           :rel="item.external ? 'noopener noreferrer' : undefined"
         >

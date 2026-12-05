@@ -12,7 +12,6 @@ interface Entry {
   icon: string
 }
 
-/** Every entry leaves the portal: the two static sites are deployed on their own origins. */
 const entries: Entry[] = [
   {
     key: 'docs',
@@ -25,8 +24,15 @@ const entries: Entry[] = [
     key: 'tools',
     href: links.tools,
     title: '离线工具箱',
-    sub: '丰富的服务器工具，浏览器本地离线运行',
+    sub: '浏览器本地离线运行',
     icon: 'M4 7.5h16M5 7.5l.9 11a2 2 0 0 0 2 1.9h8.2a2 2 0 0 0 2-1.9l.9-11M9.5 7.5V5.5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2',
+  },
+  {
+    key: 'lab',
+    href: 'play/',
+    title: '实验室',
+    sub: '算法与 Demo 可视化',
+    icon: 'M6 4h12M8 4v5.2L4.6 17A2 2 0 0 0 6.4 20h11.2a2 2 0 0 0 1.8-3L16 9.2V4M6 15h12',
   },
 ]
 
@@ -42,10 +48,10 @@ const bookmarkOpen = ref(false)
       </h1>
 
       <p class="mx-auto max-w-[640px] text-[15px] leading-[1.8] text-dim sm:text-base">
-        查阅 VeloChatX 插件说明、配置与指令，或在浏览器本地完成压缩、转换等常用操作。
+        查阅 VeloChatX 插件文档，在浏览器本地完成常用操作，或进入实验室查看算法与 Demo。
       </p>
 
-      <div class="mx-auto mt-10 grid w-full max-w-[720px] grid-cols-1 gap-3 text-left sm:grid-cols-2">
+      <div class="mx-auto mt-10 grid w-full max-w-[880px] grid-cols-1 gap-3 text-left sm:grid-cols-3">
         <a
           v-for="entry in entries"
           :key="entry.key"
