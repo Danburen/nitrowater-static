@@ -80,6 +80,23 @@ services:
     networks:
       - nitrowater-net
 
+
+  # ---- Nitro Battle（nitro-battle 静态包，学习/展示 demo）----
+  nitro-battle:
+    image: ${REGISTRY:-ghcr.io}/${NITRO_BATTLE_REPO:-danburen/nitro-battle}:${NITRO_BATTLE_TAG:-latest}
+    container_name: nitrowater-static-nitro-battle
+    ports:
+      - "${NITRO_BATTLE_BIND:-127.0.0.1}:${NITRO_BATTLE_PORT:-18090}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/play/demo/nitro-battle/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    mem_limit: 64m
+    restart: unless-stopped
+    networks:
+      - nitrowater-net
   # ---- 公网入口（profile: edge）----
   nginx-proxy:
     profiles: ["edge"]
