@@ -23,10 +23,14 @@ import { LCGRandom } from "./utils/LCGRandom.ts";
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 800;
 // Demo build: keep the first generation cheap enough for phones and low-end
-// laptops. The full research build used 2000 sites / 3 Lloyd passes; 600 / 1
-// keeps the same look at a fraction of the cost (deferred until visible).
-const POINT_COUNT = 600;
+// laptops. The full research build used 2000 sites / 3 Lloyd passes; this page
+// starts at 600 sites and exposes both the site count (MIN_SITES..MAX_SITES)
+// and the Lloyd count (0..MAX_LLOYD) as inputs.
+const DEFAULT_SITE_COUNT = 600;
+const MIN_SITES = 20;
+const MAX_SITES = 2000;
 const LLOYD_ITERATIONS = 0;
+const MAX_LLOYD = 8;
 const DEFAULT_SEED = 212311;
 const START_DELAUNAY = new URLSearchParams(window.location.search).get("mode") === "delaunay";
 
@@ -48,16 +52,24 @@ function createRandomPoints(count: number, seed: number): Point[] {
 }
 
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
+    <div class="page">
     <h1>Voronoi / Delaunay</h1>
     <p><a href="../../">← 返回实验室</a> · <a href="../noise/">柏林噪声地形</a> · <a href="./?mode=delaunay">Delaunay 视图</a></p>
     <div class="controls">
         <label for="seed">Seed</label>
         <input id="seed" type="number" step="1" value="${DEFAULT_SEED}" />
+        <label for="sites">Sites</label>
+        <input id="sites" class="medium" type="number" min="${MIN_SITES}" max="${MAX_SITES}" step="1" value="${DEFAULT_SITE_COUNT}" />
         <button id="regenerate" type="button">Regenerate</button>
+        <button id="random-seed" type="button">Random</button>
+    </div>
+    <div class="controls">
         <label class="check">
             <input id="torus" type="checkbox" checked />
             Torus
         </label>
+        <label for="lloyd">Lloyd</label>
+        <input id="lloyd" class="narrow" type="number" min="0" max="${MAX_LLOYD}" step="1" value="${LLOYD_ITERATIONS}" />
         <label for="season">Season</label>
         <select id="season">
             ${SEASONS.map((season) => `<option value="${season.value}"${season.value === 0 ? " selected" : ""}>${season.label}</option>`).join("")}
@@ -75,16 +87,19 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
             A* path
         </label>
     </div>
-    <p id="stats"></p>
-    <p id="biome-stats"></p>
+    <div class="stats" id="stats"></div>
+    <div class="biome-bar" id="biome-bar"></div>
     <canvas id="canvas" width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}"></canvas>
+    </div>
 `;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!;
-const stats = document.querySelector<HTMLParagraphElement>("#stats")!;
-const biomeStats = document.querySelector<HTMLParagraphElement>("#biome-stats")!;
+const stats = document.querySelector<HTMLDivElement>("#stats")!;
+const biomeBar = document.querySelector<HTMLDivElement>("#biome-bar")!;
 const seedInput = document.querySelector<HTMLInputElement>("#seed")!;
+const sitesInput = document.querySelector<HTMLInputElement>("#sites")!;
 const torusInput = document.querySelector<HTMLInputElement>("#torus")!;
+const lloydInput = document.querySelector<HTMLInputElement>("#lloyd")!;
 const seasonInput = document.querySelector<HTMLSelectElement>("#season")!;
 const showTerrainInput = document.querySelector<HTMLInputElement>("#show-terrain")!;
 const showDelaunayInput = document.querySelector<HTMLInputElement>("#show-delaunay")!;
@@ -94,7 +109,8 @@ let currentGraph: VoronoiGraph | null = null;
 let currentTerrain: BiomeMap | null = null;
 let currentPath: number[] = [];
 let currentSeason = 0;
-let lastSeed = DEFAULT_SEED;
+let currentLloyd = LLOYD_ITERATIONS;
+let currentSites = DEFAULT_SITE_COUNT;
 const lastTimings = { graph: 0, terrain: 0, render: 0 };
 
 function readSeason(): number {
@@ -110,6 +126,20 @@ function seasonName(value: number): string {
 function readSeed(): number {
     const value = Number(seedInput.value);
     return Number.isFinite(value) ? Math.trunc(value) >>> 0 : DEFAULT_SEED;
+}
+
+/** Read and clamp the Lloyd iteration input to 0..MAX_LLOYD. */
+function readLloyd(): number {
+    const raw = Number(lloydInput.value);
+    if (!Number.isFinite(raw)) return LLOYD_ITERATIONS;
+    return Math.max(0, Math.min(MAX_LLOYD, Math.trunc(raw)));
+}
+
+/** Read and clamp the site-count input to MIN_SITES..MAX_SITES. */
+function readSites(): number {
+    const raw = Number(sitesInput.value);
+    if (!Number.isFinite(raw)) return DEFAULT_SITE_COUNT;
+    return Math.max(MIN_SITES, Math.min(MAX_SITES, Math.trunc(raw)));
 }
 
 /**
@@ -285,30 +315,32 @@ function renderScene(): void {
     }
 }
 
+/** Dark or light text for a hex background, by perceived luminance. */
+function contrastText(hex: string): string {
+    const value = Number.parseInt(hex.slice(1), 16);
+    const r = (value >> 16) & 0xff;
+    const g = (value >> 8) & 0xff;
+    const b = value & 0xff;
+    return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1f2937" : "#f8fafc";
+}
+
 function renderStats(): void {
     if (!currentGraph || !currentTerrain) return;
 
     const graphStats = summarizeVoronoi(currentGraph);
-    const targetArea = CANVAS_WIDTH * CANVAS_HEIGHT;
-    const areaError = Math.abs(graphStats.totalArea - targetArea);
     const counts = currentTerrain.counts();
+    const total = graphStats.siteCount;
 
-    stats.textContent =
-        `Seed ${lastSeed} · sites ${graphStats.siteCount}` +
-        ` · cells ${graphStats.cellCount} · Voronoi vertices ${graphStats.vertexCount}` +
-        ` · edges ${graphStats.edgeCount} · Delaunay ${countDelaunayEdges(currentGraph)}` +
-        ` | Lloyd ${LLOYD_ITERATIONS} iterations` +
-        ` · ${torusInput.checked ? "torus" : "flat (clipped)"}` +
-        ` · generate+dual ${lastTimings.graph.toFixed(0)}ms` +
-        ` · terrain ${lastTimings.terrain.toFixed(0)}ms` +
-        ` · render ${lastTimings.render.toFixed(0)}ms` +
-        ` · area error ${areaError.toExponential(1)}`;
-
-    const biomeText = BIOME_VALUES
-        .filter((biome) => counts[biome] > 0)
-        .map((biome) => `${BIOME_PROFILES[biome].name} ${counts[biome]}`)
-        .join(" · ");
-    const passableCount = graphStats.siteCount - counts[Biome.OCEAN];
+    const rows: Array<[string, string]> = [
+        [
+            "Geometry",
+            `cells ${graphStats.cellCount} · vertices ${graphStats.vertexCount} · edges ${graphStats.edgeCount} · delaunay ${countDelaunayEdges(currentGraph)}`,
+        ],
+        [
+            "Process",
+            `build ${lastTimings.graph.toFixed(0)}ms · terrain ${lastTimings.terrain.toFixed(0)}ms · render ${lastTimings.render.toFixed(0)}ms`,
+        ],
+    ];
 
     let shallowSnow = 0;
     let deepSnow = 0;
@@ -317,28 +349,56 @@ function renderStats(): void {
         else if (snow === 1) shallowSnow++;
     }
 
-    let pathText = ` | snow shallow ${shallowSnow} deep ${deepSnow}`;
+    const passableCount = total - counts[Biome.OCEAN];
+    rows.push([
+        "Terrain",
+        `${seasonName(currentSeason)} · passable ${passableCount}/${total} · snow ${shallowSnow}/${deepSnow}`,
+    ]);
+
     if (showPathInput.checked) {
-        pathText += currentPath.length >= 2
-            ? ` | A* ${currentPath.length} cells · cost ${pathCost(currentGraph, currentPath).toFixed(1)}`
-            : " | A* no path";
+        rows.push([
+            "Path",
+            currentPath.length >= 2
+                ? `A* ${currentPath.length} cells · cost ${pathCost(currentGraph, currentPath).toFixed(1)}`
+                : "A* no path",
+        ]);
     }
 
-    biomeStats.textContent =
-        `Season ${seasonName(currentSeason)} | Passable ${passableCount}/${graphStats.siteCount} · ${biomeText}${pathText}`;
+    stats.innerHTML = rows
+        .map(([label, value]) => `<div class="k">${label}</div><div class="v">${value}</div>`)
+        .join("");
+
+    biomeBar.innerHTML = BIOME_VALUES
+        .filter((biome) => counts[biome] > 0)
+        .map((biome) => {
+            const count = counts[biome];
+            const name = BIOME_PROFILES[biome].name;
+            const percent = (count / total * 100).toFixed(1);
+
+            return (
+                `<span class="seg" title="${name} ${count} (${percent}%)"` +
+                ` style="flex-grow:${count};background:${BIOME_PROFILES[biome].color};color:${contrastText(BIOME_PROFILES[biome].color)}">` +
+                `${name} ${count}</span>`
+            );
+        })
+        .join("");
 }
 
 function regenerate(): void {
     const seed = readSeed();
     seedInput.value = String(seed);
+    currentLloyd = readLloyd();
+    lloydInput.value = String(currentLloyd);
+    currentSites = readSites();
+    sitesInput.value = String(currentSites);
     currentSeason = readSeason();
 
     const t0 = performance.now();
     currentGraph = buildVoronoiGraph(
-        createRandomPoints(POINT_COUNT, seed),
+        createRandomPoints(currentSites, seed),
         CANVAS_WIDTH,
         CANVAS_HEIGHT,
-        { lloydIterations: LLOYD_ITERATIONS, periodic: torusInput.checked },
+        { lloydIterations: currentLloyd, periodic: torusInput.checked },
     );
     const t1 = performance.now();
 
@@ -353,7 +413,6 @@ function regenerate(): void {
     renderScene();
     const t3 = performance.now();
 
-    lastSeed = seed;
     lastTimings.graph = t1 - t0;
     lastTimings.terrain = t2 - t1;
     lastTimings.render = t3 - t2;
@@ -361,6 +420,10 @@ function regenerate(): void {
 }
 
 document.querySelector<HTMLButtonElement>("#regenerate")!.addEventListener("click", regenerate);
+document.querySelector<HTMLButtonElement>("#random-seed")!.addEventListener("click", () => {
+    seedInput.value = String(Math.floor(Math.random() * 0x100000000) >>> 0);
+    regenerate();
+});
 seedInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") regenerate();
 });
@@ -373,6 +436,14 @@ showDelaunayInput.addEventListener("change", () => {
     renderStats();
 });
 torusInput.addEventListener("change", regenerate);
+lloydInput.addEventListener("change", regenerate);
+lloydInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") regenerate();
+});
+sitesInput.addEventListener("change", regenerate);
+sitesInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") regenerate();
+});
 seasonInput.addEventListener("change", () => {
     currentSeason = readSeason();
     currentTerrain?.updateWeather(currentSeason);
@@ -391,7 +462,8 @@ showPathInput.addEventListener("change", () => {
  * already a separate chunk; this avoids paying the generation cost on prefetch.
  */
 function scheduleFirstRender(): void {
-    stats.textContent = "地形将在画布进入视口后生成…";
+    stats.innerHTML = '<div class="k">Status</div><div class="v">waiting for viewport…</div>';
+    biomeBar.innerHTML = "";
 
     const run = (): void => {
         regenerate();
