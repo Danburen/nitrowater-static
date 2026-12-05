@@ -311,6 +311,27 @@ jobs:
             echo '==> apply'
             $COMPOSE up -d --no-build portal
 
+            # Nitro Battle demo（可选）：镜像由 nitro-battle 仓库的 deploy.yml 推送到 GHCR。
+            # 拉不到就跳过，不影响门户部署。tag 走 .env 的 NITRO_BATTLE_TAG（默认 latest）。
+            echo '==> deploy nitro-battle (static pkg)'
+            if $COMPOSE pull nitro-battle; then
+              $COMPOSE up -d --no-build nitro-battle
+              nb_deadline=$(( $(date +%s) + 90 ))
+              while :; do
+                nb_state="$(docker inspect -f '{{.State.Status}}' nitrowater-static-nitro-battle 2>/dev/null || echo missing)"
+                nb_health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' nitrowater-static-nitro-battle 2>/dev/null || echo missing)"
+                if [ "$nb_state" = "running" ] && { [ "$nb_health" = "healthy" ] || [ "$nb_health" = "none" ]; }; then break; fi
+                if [ "$(date +%s)" -ge "$nb_deadline" ]; then
+                  echo "::warning::nitro-battle not ready ($nb_state/$nb_health)"
+                  docker logs --tail 30 nitrowater-static-nitro-battle || true
+                  break
+                fi
+                sleep 3
+              done
+            else
+              echo '::warning::nitro-battle image unavailable; skipped (push it from the nitro-battle repo first)'
+            fi
+
             echo '==> verify'
             deadline=$(( $(date +%s) + 120 ))
             while :; do
