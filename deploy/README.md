@@ -10,6 +10,34 @@ cp deploy/docker/.env.example deploy/docker/.env   # 域名 / SSL_EMAIL / *_TAG
 COMPOSE="docker compose --env-file deploy/docker/.env -f deploy/docker/docker-compose.yml"
 ```
 
+
+
+## 1.1 部署 Nitro Battle demo（一镜像一服务）
+
+`nitro-battle` 镜像自带 nginx，内部就在 `/play/demo/nitro-battle/` 提供站点。
+compose 里只加了一个服务，并通过 `VIRTUAL_HOST/VIRTUAL_PATH` 让**主站 edge（nginx-proxy）自动**把
+`https://<MAIN_DOMAIN>/play/demo/nitro-battle/` 路由到该容器，无需手改 nginx 配置文件。
+
+默认 `MAIN_DOMAIN=nitrowater.cn`（见 `.env.example`，可改）。证书复用主域已有证书，无需额外配置。
+
+```bash
+# 拉取镜像并启动（edge 会自动发现并 reload，无需重启）
+COMPOSE="docker compose --env-file deploy/docker/.env -f deploy/docker/docker-compose.yml"
+$COMPOSE pull nitro-battle
+$COMPOSE up -d nitro-battle
+```
+
+验证：
+```bash
+curl -I http://127.0.0.1:18090/play/demo/nitro-battle/     # 容器本机
+curl -I https://<MAIN_DOMAIN>/play/demo/nitro-battle/      # 经主站 edge
+```
+
+说明：
+- 用 `VIRTUAL_PATH`（不加 `VIRTUAL_DEST`），nginx-proxy 原样透传 URI，镜像内路径正好匹配。
+- 若主站 edge 不是 nginx-proxy（没有自动发现），才需要在主域入口加
+  `location /play/demo/nitro-battle/ { proxy_pass http://nitrowater-static-nitro-battle:80; }` 再 reload。
+
 ## 2. 本地预览
 
 ```bash
