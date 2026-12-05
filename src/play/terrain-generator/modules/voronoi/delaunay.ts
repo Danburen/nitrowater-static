@@ -404,6 +404,57 @@ export function buildTorusMesh(
     return {
         domain: { width: w, height: h, periodicX: true, periodicY: true },
         points: inputPoints.slice(),
+        siteCount: inputPoints.length,
+        triangles,
+        halfedges,
+    };
+}
+
+/**
+ * Flat (non-periodic) Delaunay mesh clipped to the rectangle.
+ *
+ * Every site is mirrored across the four borders before triangulating. A
+ * mirrored copy is always farther from an interior point than its original, so
+ * each original cell is cut exactly at the border and stays bounded — no
+ * separate polygon/polyhedron clipping pass is needed. Ghost vertices keep the
+ * original `id`, so `id % siteCount` still names the source site.
+ */
+export function buildPlanarMesh(
+    inputPoints: readonly Point[],
+    w: number,
+    h: number,
+): DelaunayMesh {
+    const points: Point[] = [];
+
+    for (const p of inputPoints) points.push({ x: p.x, y: p.y, id: p.id });
+    for (const p of inputPoints) points.push({ x: -p.x, y: p.y, id: p.id });
+    for (const p of inputPoints) points.push({ x: 2 * w - p.x, y: p.y, id: p.id });
+    for (const p of inputPoints) points.push({ x: p.x, y: -p.y, id: p.id });
+    for (const p of inputPoints) points.push({ x: p.x, y: 2 * h - p.y, id: p.id });
+
+    const { points: allPoints, triangles, halfedges } = bowyerWatson(points);
+
+    return {
+        domain: { width: w, height: h, periodicX: false, periodicY: false },
+        points: allPoints,
+        siteCount: inputPoints.length,
+        triangles,
+        halfedges,
+    };
+}
+
+/** Plain Delaunay mesh of the sites, without the border mirrors. */
+export function buildPlainMesh(
+    inputPoints: readonly Point[],
+    w: number,
+    h: number,
+): DelaunayMesh {
+    const { points, triangles, halfedges } = bowyerWatson(inputPoints);
+
+    return {
+        domain: { width: w, height: h, periodicX: false, periodicY: false },
+        points,
+        siteCount: inputPoints.length,
         triangles,
         halfedges,
     };

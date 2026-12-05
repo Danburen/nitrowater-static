@@ -46,6 +46,12 @@ export interface DelaunayResult {
 
 export interface DelaunayMesh extends DelaunayResult {
     domain: Domain;
+    /**
+     * Number of canonical sites: the first `siteCount` entries of `points`.
+     * Voronoi cells are built for these only, while extra lifted (torus) or
+     * ghost (flat) vertices may follow in `points`. Defaults to `points.length`.
+     */
+    siteCount?: number;
 }
 
 /** A Voronoi vertex: the circumcenter of one or more cocircular triangles. */
@@ -112,8 +118,9 @@ export interface NavEdge {
 export interface VoronoiGraph {
     domain: Domain;
     /**
-     * Triangulation the graph was dualised from, with the 3x3 torus lift folded
-     * into its vertex ids. `sites` is the same array as `mesh.points`.
+     * Triangulation behind the graph. Periodic builds keep the 3x3 torus lift
+     * folded into its vertex ids; flat builds keep the plain (unmirrored)
+     * triangulation so the Delaunay view is complete.
      */
     mesh: DelaunayMesh;
     sites: Point[];
@@ -143,4 +150,10 @@ export interface GraphOptions {
      * the build runs `lloydIterations + 1` Delaunay passes.
      */
     lloydIterations?: number;
+    /**
+     * `true` (default) builds a torus: sites wrap across all four borders.
+     * `false` builds a flat rectangle: the sites are mirrored across the
+     * borders so cells are clipped at the edge instead of wrapping.
+     */
+    periodic?: boolean;
 }

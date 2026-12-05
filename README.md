@@ -17,7 +17,7 @@ NitroWater 的静态门户站点，专门为中国大陆用户打造。
 | 路径 | 内容 |
 | --- | --- |
 | `play/terrain-generator/noise/` | 柏林噪声地形：多八度噪声、生物群系与季节积雪 |
-| `play/terrain-generator/voronoi/` | Voronoi 图、Delaunay 三角剖分与 A* 寻路 |
+| `play/terrain-generator/voronoi/` | Voronoi 图、Delaunay 三角剖分与 A* 寻路，可切换环面 / 平面边界 |
 | `/play/demo/nitro-battle/` | Nitro Battle：独立静态包 Demo |
 
 Demo 源码位于 `src/play/terrain-generator/`，页面入口位于 `play/`；`vite.config.ts` 的 `rollupOptions.input` 负责把它们编进同一个 `dist/`。地形生成会等到画布进入视口后才执行，避免拖慢门户首屏。

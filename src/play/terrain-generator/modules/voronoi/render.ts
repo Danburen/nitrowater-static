@@ -1,4 +1,5 @@
 import type { Vec2, VoronoiGraph } from "./types.ts";
+import { liftedPoint } from "./build.ts";
 
 export interface VoronoiRenderOptions {
     fill?: boolean;
@@ -139,6 +140,41 @@ export function drawDelaunayEdges(
 
     const { periodicX, periodicY } = graph.domain;
 
+    if (!periodicX && !periodicY) {
+        // Flat build: draw the true planar triangulation once per edge. The
+        // clipped Voronoi adjacency drops a few border edges whose dual lies
+        // outside the domain, so read the mesh directly for a complete mesh.
+        const mesh = graph.mesh;
+        const triangles = mesh.triangles;
+        const vertexCount = mesh.points.length;
+        const seen = new Set<number>();
+
+        for (let t = 0; t + 2 < triangles.length; t += 3) {
+            for (let k = 0; k < 3; k++) {
+                const u = triangles[t + k];
+                const v = triangles[t + (k + 1) % 3];
+                const lo = Math.min(u, v);
+                const hi = Math.max(u, v);
+                const key = lo * vertexCount + hi;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                drawWrappedLine(
+                    ctx,
+                    liftedPoint(mesh, lo),
+                    liftedPoint(mesh, hi),
+                    width,
+                    height,
+                    false,
+                    false,
+                    false,
+                );
+            }
+        }
+
+        ctx.stroke();
+        return;
+    }
+
     for (let site = 0; site < graph.sites.length; site++) {
         const a = graph.sites[site];
 
@@ -187,7 +223,7 @@ export function drawVoronoi(
         ctx.lineWidth = 1;
         ctx.beginPath();
 
-        const { periodicX } = graph.domain;
+        const { periodicX, periodicY } = graph.domain;
 
         for (const edge of graph.edges) {
             drawWrappedLine(
@@ -197,6 +233,7 @@ export function drawVoronoi(
                 width,
                 height,
                 periodicX,
+                periodicY,
             );
         }
 

@@ -18,7 +18,7 @@ import type {
     VoronoiVertex,
 } from "./types.ts";
 import { pMod } from "../../utils/math.ts";
-import { buildTorusMesh } from "./delaunay.ts";
+import { buildPlainMesh, buildPlanarMesh, buildTorusMesh } from "./delaunay.ts";
 
 const TILE_SPAN = 3;
 /** Copy index of the centre tile in the 3x3 lift: dy = 0, dx = 0. */
@@ -40,7 +40,12 @@ function prevHalfedge(e: number): number {
 
 /** Lifted coordinates of a triangulation vertex id. */
 export function liftedPoint(mesh: DelaunayMesh, id: number): Vec2 {
-    const siteCount = mesh.points.length;
+    // Flat meshes store every vertex (sites + border mirrors) directly.
+    if (!mesh.domain.periodicX && !mesh.domain.periodicY) {
+        return mesh.points[id];
+    }
+
+    const siteCount = mesh.siteCount ?? mesh.points.length;
     const site = id % siteCount;
     const copy = Math.floor(id / siteCount);
     const { width, height } = mesh.domain;
@@ -79,6 +84,7 @@ class VoronoiBuilder {
     private readonly domain: Domain;
     private readonly points: Point[];
     private readonly siteCount: number;
+    private readonly periodic: boolean;
     private readonly triangles: Int32Array;
     private readonly halfedges: Int32Array;
     private readonly triangleCount: number;
@@ -112,11 +118,12 @@ class VoronoiBuilder {
         this.mesh = mesh;
         this.domain = mesh.domain;
         this.points = mesh.points;
-        this.siteCount = mesh.points.length;
+        this.siteCount = mesh.siteCount ?? mesh.points.length;
+        this.periodic = mesh.domain.periodicX || mesh.domain.periodicY;
         this.triangles = mesh.triangles;
         this.halfedges = mesh.halfedges;
         this.triangleCount = Math.floor(mesh.triangles.length / 3);
-        this.centerBase = CENTER_COPY * this.siteCount;
+        this.centerBase = this.periodic ? CENTER_COPY * this.siteCount : 0;
 
         const scale = Math.max(this.domain.width, this.domain.height, 1);
         const mergeEpsilon = Math.max(options.mergeEpsilon ?? scale * 1e-7, 1e-9);
@@ -130,7 +137,9 @@ class VoronoiBuilder {
         this.ccState = new Uint8Array(this.triangleCount);
 
         this.vertexHalfedge = new Int32Array(
-            this.siteCount * TILE_SPAN * TILE_SPAN,
+            this.periodic
+                ? this.siteCount * TILE_SPAN * TILE_SPAN
+                : mesh.points.length,
         ).fill(-1);
         for (let e = 0; e < this.triangles.length; e++) {
             const vertex = this.triangles[e];
@@ -165,7 +174,10 @@ class VoronoiBuilder {
         return {
             domain: this.domain,
             mesh: this.mesh,
-            sites: this.points,
+            // Flat meshes keep border mirrors after the canonical sites.
+            sites: this.periodic
+                ? this.points
+                : this.points.slice(0, this.siteCount),
             cells: this.cells,
             vertices: this.vertices,
             edges: this.edges,
@@ -240,13 +252,19 @@ class VoronoiBuilder {
 
             cellEdges.push(portal);
             cellNeighbors.push(neighborSite);
-            adjacency.push({
-                site: neighborSite,
-                cost: Math.hypot(dx, dy),
-                portal,
-                dx,
-                dy,
-            });
+
+            // ghost vertices mirrored across the borderT.
+            // Their dual edge closes the cell, but it is not a walkable edge,
+            // so we don't add it to the adjacency list.
+            if (this.periodic || headKeyId < this.siteCount) {
+                adjacency.push({
+                    site: neighborSite,
+                    cost: Math.hypot(dx, dy),
+                    portal,
+                    dx,
+                    dy,
+                });
+            }
         }
 
         const measured = polygonAreaCentroid(polygon);
@@ -411,12 +429,12 @@ class VoronoiBuilder {
 }
 
 /**
- * Build the periodic (torus) Voronoi graph for `points`.
+ * Build the Voronoi graph for `points`.
  *
- * Delaunay is part of the build: each pass lifts the sites into a 3x3 tiling
- * and dualises the resulting half-edge mesh. With `options.lloydIterations`
- * set, every Lloyd step re-triangulates the moved sites, so the returned graph
- * always matches the reported `mesh`.
+ * Delaunay is part of the build: the sites are lifted (torus) or mirrored
+ * across the borders (flat) and the resulting half-edge mesh is dualised. With
+ * `options.lloydIterations` set, every Lloyd step re-triangulates the moved
+ * sites, so the returned graph always matches the reported `mesh`.
  */
 export function buildVoronoiGraph(
     points: readonly Point[],
@@ -444,6 +462,14 @@ function dualise(
     height: number,
     options: GraphOptions,
 ): VoronoiGraph {
+    if (options.periodic === false) {
+        const graph = new VoronoiBuilder(
+            buildPlanarMesh(points, width, height), options
+        ).build();
+        graph.mesh = buildPlainMesh(points, width, height);
+        return graph;
+    }
+
     return new VoronoiBuilder(
         buildTorusMesh(points, width, height), options
     ).build();

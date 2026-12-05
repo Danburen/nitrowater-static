@@ -26,7 +26,7 @@ const CANVAS_HEIGHT = 800;
 // laptops. The full research build used 2000 sites / 3 Lloyd passes; 600 / 1
 // keeps the same look at a fraction of the cost (deferred until visible).
 const POINT_COUNT = 600;
-const LLOYD_ITERATIONS = 1;
+const LLOYD_ITERATIONS = 0;
 const DEFAULT_SEED = 212311;
 const START_DELAUNAY = new URLSearchParams(window.location.search).get("mode") === "delaunay";
 
@@ -54,6 +54,10 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
         <label for="seed">Seed</label>
         <input id="seed" type="number" step="1" value="${DEFAULT_SEED}" />
         <button id="regenerate" type="button">Regenerate</button>
+        <label class="check">
+            <input id="torus" type="checkbox" checked />
+            Torus
+        </label>
         <label for="season">Season</label>
         <select id="season">
             ${SEASONS.map((season) => `<option value="${season.value}"${season.value === 0 ? " selected" : ""}>${season.label}</option>`).join("")}
@@ -80,6 +84,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!;
 const stats = document.querySelector<HTMLParagraphElement>("#stats")!;
 const biomeStats = document.querySelector<HTMLParagraphElement>("#biome-stats")!;
 const seedInput = document.querySelector<HTMLInputElement>("#seed")!;
+const torusInput = document.querySelector<HTMLInputElement>("#torus")!;
 const seasonInput = document.querySelector<HTMLSelectElement>("#season")!;
 const showTerrainInput = document.querySelector<HTMLInputElement>("#show-terrain")!;
 const showDelaunayInput = document.querySelector<HTMLInputElement>("#show-delaunay")!;
@@ -159,6 +164,22 @@ function computeDemoPath(): void {
 /** Count undirected Delaunay edges once (the adjacency list is symmetric). */
 function countDelaunayEdges(graph: VoronoiGraph): number {
     let count = 0;
+
+    if (!graph.domain.periodicX && !graph.domain.periodicY) {
+        const triangles = graph.mesh.triangles;
+        const vertexCount = graph.mesh.points.length;
+        const seen = new Set<number>();
+
+        for (let t = 0; t + 2 < triangles.length; t += 3) {
+            for (let k = 0; k < 3; k++) {
+                const u = triangles[t + k];
+                const v = triangles[t + (k + 1) % 3];
+                seen.add(Math.min(u, v) * vertexCount + Math.max(u, v));
+            }
+        }
+
+        return seen.size;
+    }
 
     for (let site = 0; site < graph.sites.length; site++) {
         for (const edge of graph.adjacency[site]) {
@@ -277,6 +298,7 @@ function renderStats(): void {
         ` · cells ${graphStats.cellCount} · Voronoi vertices ${graphStats.vertexCount}` +
         ` · edges ${graphStats.edgeCount} · Delaunay ${countDelaunayEdges(currentGraph)}` +
         ` | Lloyd ${LLOYD_ITERATIONS} iterations` +
+        ` · ${torusInput.checked ? "torus" : "flat (clipped)"}` +
         ` · generate+dual ${lastTimings.graph.toFixed(0)}ms` +
         ` · terrain ${lastTimings.terrain.toFixed(0)}ms` +
         ` · render ${lastTimings.render.toFixed(0)}ms` +
@@ -316,7 +338,7 @@ function regenerate(): void {
         createRandomPoints(POINT_COUNT, seed),
         CANVAS_WIDTH,
         CANVAS_HEIGHT,
-        { lloydIterations: LLOYD_ITERATIONS },
+        { lloydIterations: LLOYD_ITERATIONS, periodic: torusInput.checked },
     );
     const t1 = performance.now();
 
@@ -350,6 +372,7 @@ showDelaunayInput.addEventListener("change", () => {
     renderScene();
     renderStats();
 });
+torusInput.addEventListener("change", regenerate);
 seasonInput.addEventListener("change", () => {
     currentSeason = readSeason();
     currentTerrain?.updateWeather(currentSeason);
