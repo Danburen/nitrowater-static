@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite --port 5273",
     "build": "vue-tsc -b && vite build",
+    "postbuild": "node scripts/copy-404.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.5.44"
+    "vue": "^3.5.44",
+    "vue-router": "^4.6.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

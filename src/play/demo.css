@@ -1,0 +1,212 @@
+/* Plain demo styles. Colors follow the site theme tokens. */
+
+.demo-page {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px 18px 56px;
+}
+
+.demo-head h1 {
+  margin: 0 0 8px;
+  font-size: 2em;
+  line-height: 1.2;
+}
+
+.demo-subtitle {
+  margin: 0 0 8px;
+  color: var(--color-dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.demo-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.demo-nav a {
+  color: var(--color-dim);
+  text-decoration: none;
+}
+
+.demo-nav a:hover {
+  color: var(--color-accent);
+}
+
+.demo-nav a.router-link-exact-active {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.demo-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-dim);
+}
+
+.demo-field input,
+.demo-field select {
+  width: 140px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-soft);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.demo-field input[type='number'] {
+  width: 110px;
+}
+
+.demo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.demo-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.demo-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.demo-actions button {
+  padding: 4px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 4px;
+  background: var(--color-soft);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.demo-actions button:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.demo-stats {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 1px;
+  margin: 0 0 8px;
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.demo-stats dt {
+  color: var(--color-faint);
+  font-weight: 600;
+}
+
+.demo-stats dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.demo-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--color-line);
+}
+
+/* Non-canvas demos (SVG / DOM) use the same framing as the canvas stage. */
+.demo-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  margin-top: 10px;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-soft);
+  contain: paint;
+}
+
+/* RangeField group, shared by the noise and lava-lamp demos. */
+.demo-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+  margin: 10px 0 12px;
+}
+
+.demo-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.demo-slider-head label {
+  font-weight: 600;
+}
+
+.demo-slider-head output {
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-slider input[type='range'] {
+  width: 100%;
+  margin: 6px 0 2px;
+}
+
+.demo-hint {
+  margin: 0;
+  color: var(--color-faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.demo-hint code {
+  color: var(--color-dim);
+}
+
+.demo-biome-bar {
+  display: flex;
+  width: 100%;
+  height: 24px;
+  margin: 0 0 8px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-soft);
+}
+
+.demo-biome-bar span {
+  flex-basis: 0;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.12);
+  font-size: 11.5px;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
