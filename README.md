@@ -19,9 +19,10 @@ NitroWater 的静态门户站点，专门为中国大陆用户打造。
 | `/play` | 实验室聚合页 |
 | `/play/terrain-generator/voronoi` | Voronoi 图、Delaunay 三角剖分与 A* 寻路，可切换环面 / 平面边界，并可选叠加生物群系地形层 |
 | `/play/terrain-generator/noise` | 柏林噪声地形：多八度噪声、生物群系与季节积雪 |
+| `/play/maze/prim` | 随机化 Prim 迷宫：随机起点逐步开凿通路，生成连通无环迷宫 |
 | `/play/demo/nitro-battle/` | Nitro Battle：独立静态包 Demo（外部部署） |
 
-Demo 源码位于 `src/play/terrain-generator/`，统一入口为根目录 `index.html`；算法实现按包拆在 `src/algorithms/`（`noise`、`voronoi`、`pathfinding`、`terrain`）。新增 demo 的目录、注册和页面骨架规范见 `src/play/README.md`。地形生成会等到画布进入视口后才执行，避免拖慢门户首屏。
+Demo 源码位于 `src/play/`，统一入口为根目录 `index.html`；算法实现按包拆在 `src/algorithms/`（`noise`、`voronoi`、`pathfinding`、`terrain`、`maze`）。新增 demo 的目录、注册和页面骨架规范见 `src/play/README.md`。地形生成会等到画布进入视口后才执行，避免拖慢门户首屏。
 
 Nitro Battle 的入口地址由 `VITE_NITRO_BATTLE_URL` 配置，默认指向主站 edge 挂载的 `https://nitrowater.cn/play/demo/nitro-battle/`（见 `deploy/docker/docker-compose.yml`）。
 

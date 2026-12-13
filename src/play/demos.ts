@@ -75,6 +75,22 @@ export const demoGroups: readonly DemoGroup[] = [
       },
     ],
   },
+  {
+    key: 'maze',
+    label: '迷宫实验室',
+    base: '/play/maze',
+    demos: [
+      {
+        slug: 'prim',
+        title: 'Prim 随机迷宫',
+        description: '随机化 Prim 从随机起点逐步开凿通路，生成连通无环的迷宫。',
+        route: '/play/maze/prim',
+        navLabel: 'Prim 迷宫',
+        thumbnail: 'prim-maze.svg',
+        load: () => import('./maze/prim/PrimMazeDemo.vue'),
+      },
+    ],
+  },
 ]
 
 export const externalDemos: readonly ExternalDemo[] = [
