@@ -10,12 +10,6 @@ import type {
     TownPlacement,
 } from "./placement.ts";
 
-interface PlotCell {
-    x: number;
-    z: number;
-    dist: number;
-}
-
 interface HouseShapeVariant {
     shape: HouseShapeId;
     weight: number;
@@ -47,15 +41,17 @@ const DIR4: ReadonlyArray<readonly [number, number]> = [
 /** Suitability <= 0.05 covers ocean/lake (0) and rivers (0.05). */
 const MIN_BUILDABLE_SUITABILITY = 0.05;
 
+type Bounds = TownPlacement["bounds"];
+
 /**
  * Generate town placement (houses/yard/garden/decor) around a baked road layout.
  *
  * Pipeline:
  *   1. Sample terrain into a cached buildable mask.
  *   2. BFS distance field from roads, expanding only through buildable cells.
- *   3. Collect frontage plots (distance 1..2) and pack multi-cell house
+ *   3. Collect frontage plots (distance 1..2), pack multi-cell house
  *      footprints (I/L/O/Single) into them, then fill leftover cells.
- *   4. Secondary fill for distance >= 2.
+ *   4. Secondary fill for remaining distance >= 2 cells.
  */
 export function generateTownPlacement(
     layout: TownRoadLayout,
@@ -68,7 +64,7 @@ export function generateTownPlacement(
     const rng = new TownRandom(seed32(seed, 0x57a1c03d));
 
     const road = layout.cellKeys;
-    const bounds = {
+    const bounds: Bounds = {
         minX: layout.bounds.minX - 2,
         minZ: layout.bounds.minZ - 2,
         maxX: layout.bounds.maxX + 2,
@@ -136,14 +132,13 @@ export function generateTownPlacement(
 
     const tiles = new Map<string, TileId>();
     const houses: HousePlacement[] = [];
-    const used = new Uint8Array(size); // 0 free, 1 assigned to plot, 2 secondary fill
-
+    const assigned = new Uint8Array(size); // 1 if this cell belongs to a plot or secondary fill
     // 3) Frontage plots: buildable connected components of dist in [1, frontageMax].
-    const plots = collectPlots(dist, used, bounds, 1, frontageMax);
+    const plots = collectPlots(dist, bounds, 1, frontageMax);
     for (const plot of plots) {
         if (plot.length < minPlotSize) {
             for (const cell of plot) {
-                used[idx(cell.x, cell.z)] = 1;
+                assigned[idx(cell.x, cell.z)] = 1;
                 tiles.set(
                     worldCellKey(cell.x, cell.z),
                     rng.nextFloat() < 0.5 ? TileId.Yard : TileId.Decor,
@@ -151,26 +146,17 @@ export function generateTownPlacement(
             }
             continue;
         }
-        placePlot(plot, road, used, buildable, tiles, houses, rng, bounds);
+        placePlot(plot, road, assigned, buildable, tiles, houses, rng, bounds);
     }
-
-    // 4) Secondary fill: dist==2 yards/gardens, dist>=3 decor.
+    // 4) Secondary fill for remaining cells.
     for (let z = bounds.minZ; z <= bounds.maxZ; z++) {
         for (let x = bounds.minX; x <= bounds.maxX; x++) {
             const i = idx(x, z);
             const d = dist[i];
-            if (d <= 0 || used[i]) continue;
-            const roll = rng.nextFloat();
-            if (d === 2) {
-                if (roll < 0.55) tiles.set(worldCellKey(x, z), TileId.Yard);
-                else if (roll < 0.85) tiles.set(worldCellKey(x, z), TileId.Garden);
-            } else if (d === 3) {
-                if (roll < 0.35) tiles.set(worldCellKey(x, z), TileId.Garden);
-                else if (roll < 0.5) tiles.set(worldCellKey(x, z), TileId.Decor);
-            } else {
-                if (roll < 0.18) tiles.set(worldCellKey(x, z), TileId.Decor);
-            }
-            used[i] = 2;
+            if (d <= 0 || assigned[i]) continue;
+            const tile = pickSecondaryTile(d, rng.nextFloat());
+            if (tile !== null) tiles.set(worldCellKey(x, z), tile);
+            assigned[i] = 1;
         }
     }
 
@@ -179,41 +165,40 @@ export function generateTownPlacement(
 
 function collectPlots(
     dist: Int16Array,
-    used: Uint8Array,
-    bounds: { minX: number; minZ: number; maxX: number; maxZ: number },
+    bounds: Bounds,
     distMin: number,
     distMax: number,
-): PlotCell[][] {
+): CellPos[][] {
     const w = bounds.maxX - bounds.minX + 1;
     const h = bounds.maxZ - bounds.minZ + 1;
     const idx = (x: number, z: number) => (z - bounds.minZ) * w + (x - bounds.minX);
     const seen = new Uint8Array(w * h);
-    const plots: PlotCell[][] = [];
+    const plots: CellPos[][] = [];
+
     for (let z = bounds.minZ; z <= bounds.maxZ; z++) {
         for (let x = bounds.minX; x <= bounds.maxX; x++) {
             const i = idx(x, z);
             const d = dist[i];
-            if (seen[i] || used[i] || d < distMin || d > distMax) continue;
-            const stackX = [x];
-            const stackZ = [z];
+            if (seen[i] || d < distMin || d > distMax) continue;
+
             seen[i] = 1;
-            const cells: PlotCell[] = [];
-            while (stackX.length > 0) {
-                const cx = stackX.pop() as number;
-                const cz = stackZ.pop() as number;
-                const cd = dist[idx(cx, cz)];
-                cells.push({ x: cx, z: cz, dist: cd });
+            const stack: CellPos[] = [{ x, z }];
+            const cells: CellPos[] = [];
+            while (stack.length > 0) {
+                const cell = stack.pop() as CellPos;
+                cells.push(cell);
                 for (const [dx, dz] of DIR4) {
-                    const nx = cx + dx;
-                    const nz = cz + dz;
-                    if (nx < bounds.minX || nx > bounds.maxX || nz < bounds.minZ || nz > bounds.maxZ) continue;
+                    const nx = cell.x + dx;
+                    const nz = cell.z + dz;
+                    if (nx < bounds.minX || nx > bounds.maxX || nz < bounds.minZ || nz > bounds.maxZ) {
+                        continue;
+                    }
                     const ni = idx(nx, nz);
-                    if (seen[ni] || used[ni]) continue;
+                    if (seen[ni]) continue;
                     const nd = dist[ni];
                     if (nd < distMin || nd > distMax) continue;
                     seen[ni] = 1;
-                    stackX.push(nx);
-                    stackZ.push(nz);
+                    stack.push({ x: nx, z: nz });
                 }
             }
             plots.push(cells);
@@ -227,83 +212,49 @@ function collectPlots(
  * yard/garden/decor. Greedy with deterministic anchor order (no backtracking).
  */
 function placePlot(
-    plot: PlotCell[],
+    plot: CellPos[],
     road: Set<string>,
-    used: Uint8Array,
+    assigned: Uint8Array,
     buildable: Uint8Array,
     tiles: Map<string, TileId>,
     houses: HousePlacement[],
     rng: TownRandom,
-    bounds: { minX: number; minZ: number; maxX: number; maxZ: number },
+    bounds: Bounds,
 ): void {
     const w = bounds.maxX - bounds.minX + 1;
     const idx = (x: number, z: number) => (z - bounds.minZ) * w + (x - bounds.minX);
     const inPlot = new Set<string>();
     for (const cell of plot) inPlot.add(worldCellKey(cell.x, cell.z));
 
-    // Deterministic shuffle of candidate anchor cells.
     const order = plot.slice();
-    for (let i = order.length - 1; i > 0; i--) {
-        const j = rng.nextInt(i + 1);
-        const t = order[i];
-        order[i] = order[j];
-        order[j] = t;
-    }
+    shuffleInPlace(order, rng);
 
     const maxHouses = Math.max(1, Math.floor(plot.length / 4));
     const houseCells = new Set<string>();
     let houseCount = 0;
 
-    const isFreeCell = (x: number, z: number): boolean => {
-        const k = worldCellKey(x, z);
-        if (!inPlot.has(k) || road.has(k) || houseCells.has(k)) return false;
-        if (buildable[idx(x, z)] === 0) return false;
-        for (const [dx, dz] of DIR4) {
-            if (houseCells.has(worldCellKey(x + dx, z + dz))) return false;
+    const canPlace = (anchor: CellPos, variant: HouseShapeVariant): boolean => {
+        let touchesRoad = false;
+        for (const [dx, dz] of variant.cells) {
+            const x = anchor.x + dx;
+            const z = anchor.z + dz;
+            const k = worldCellKey(x, z);
+            if (!inPlot.has(k) || road.has(k) || houseCells.has(k)) return false;
+            if (buildable[idx(x, z)] === 0) return false;
+            for (const [nx, nz] of DIR4) {
+                const nk = worldCellKey(x + nx, z + nz);
+                if (houseCells.has(nk)) return false;
+                if (road.has(nk)) touchesRoad = true;
+            }
         }
-        return true;
-    };
-
-    const hasRoadNeighbor = (x: number, z: number): boolean => {
-        for (const [dx, dz] of DIR4) {
-            if (road.has(worldCellKey(x + dx, z + dz))) return true;
-        }
-        return false;
+        return touchesRoad;
     };
 
     for (const anchor of order) {
         if (houseCount >= maxHouses) break;
-
-        // Gather shape variants that fully fit at this anchor.
-        const candidates: HouseShapeVariant[] = [];
-        let totalWeight = 0;
-        for (const variant of HOUSE_SHAPES) {
-            let fits = true;
-            let touchesRoad = false;
-            for (const [dx, dz] of variant.cells) {
-                const x = anchor.x + dx;
-                const z = anchor.z + dz;
-                if (!isFreeCell(x, z)) {
-                    fits = false;
-                    break;
-                }
-                if (!touchesRoad && hasRoadNeighbor(x, z)) touchesRoad = true;
-            }
-            if (!fits || !touchesRoad) continue;
-            candidates.push(variant);
-            totalWeight += variant.weight;
-        }
-        if (candidates.length === 0) continue;
-
-        let roll = rng.nextFloat() * totalWeight;
-        let chosen = candidates[candidates.length - 1];
-        for (const variant of candidates) {
-            roll -= variant.weight;
-            if (roll <= 0) {
-                chosen = variant;
-                break;
-            }
-        }
+        const candidates = HOUSE_SHAPES.filter((variant) => canPlace(anchor, variant));
+        const chosen = pickWeighted(candidates, rng);
+        if (!chosen) continue;
 
         const cells: CellPos[] = chosen.cells.map(([dx, dz]) => ({
             x: anchor.x + dx,
@@ -318,7 +269,6 @@ function placePlot(
         }
     }
 
-    // Fill remaining cells: yard next to houses, mixed yard/garden/decor elsewhere.
     for (const cell of plot) {
         const k = worldCellKey(cell.x, cell.z);
         if (!houseCells.has(k)) {
@@ -329,15 +279,58 @@ function placePlot(
                     break;
                 }
             }
-            if (adjacentToHouse) {
-                tiles.set(k, rng.nextFloat() < 0.75 ? TileId.Yard : TileId.Garden);
-            } else {
-                const roll = rng.nextFloat();
-                if (roll < 0.55) tiles.set(k, TileId.Yard);
-                else if (roll < 0.85) tiles.set(k, TileId.Garden);
-                else tiles.set(k, TileId.Decor);
-            }
+            const roll = rng.nextFloat();
+            tiles.set(
+                k,
+                adjacentToHouse
+                    ? (roll < 0.75 ? TileId.Yard : TileId.Garden)
+                    : rollPlotTile(roll),
+            );
         }
-        used[idx(cell.x, cell.z)] = 1;
+        assigned[idx(cell.x, cell.z)] = 1;
     }
+}
+
+function shuffleInPlace<T>(items: T[], rng: TownRandom): void {
+    for (let i = items.length - 1; i > 0; i--) {
+        const j = rng.nextInt(i + 1);
+        const tmp = items[i];
+        items[i] = items[j];
+        items[j] = tmp;
+    }
+}
+
+function pickWeighted<T extends { weight: number }>(
+    items: readonly T[],
+    rng: TownRandom,
+): T | null {
+    if (items.length === 0) return null;
+    let total = 0;
+    for (const item of items) total += item.weight;
+    let roll = rng.nextFloat() * total;
+    for (const item of items) {
+        roll -= item.weight;
+        if (roll <= 0) return item;
+    }
+    return items[items.length - 1];
+}
+
+function rollPlotTile(roll: number): TileId {
+    if (roll < 0.55) return TileId.Yard;
+    if (roll < 0.85) return TileId.Garden;
+    return TileId.Decor;
+}
+
+function pickSecondaryTile(distance: number, roll: number): TileId | null {
+    if (distance === 2) {
+        if (roll < 0.55) return TileId.Yard;
+        if (roll < 0.85) return TileId.Garden;
+        return null;
+    }
+    if (distance === 3) {
+        if (roll < 0.35) return TileId.Garden;
+        if (roll < 0.5) return TileId.Decor;
+        return null;
+    }
+    return roll < 0.18 ? TileId.Decor : null;
 }

@@ -137,7 +137,6 @@ export function generateTownRoadLayout(
 
     for (let iteration = 0; iteration < options.maxIterations; iteration++) {
         if (attractors.every((attractor) => !attractor.active)) break;
-
         const steer = branches.map(() => ({ x: 0, z: 0, count: 0 }));
         // Every active attractor pulls its nearest branch.
         for (const attractor of attractors) {

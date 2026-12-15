@@ -34,7 +34,6 @@ const CHUNK_CACHE = 4096
 const TOWN_CACHE = 64
 
 const seed = ref(DEFAULT_SEED)
-const showRegions = ref(true)
 const showAttractors = ref(false)
 const showPlacement = ref(true)
 const showTerrain = ref(true)
@@ -77,7 +76,6 @@ interface Palette {
   background: string
   road: string
   boundary: string
-  region: string
   label: string
 }
 
@@ -87,7 +85,6 @@ function readPalette(): Palette {
     background: style.getPropertyValue('--color-soft').trim() || '#171a21',
     road: style.getPropertyValue('--color-ink').trim() || '#e6e8ec',
     boundary: style.getPropertyValue('--color-accent').trim() || '#5b8cff',
-    region: style.getPropertyValue('--color-accent-2').trim() || '#9b6bff',
     label: style.getPropertyValue('--color-faint').trim() || '#737b8a',
   }
 }
@@ -140,17 +137,8 @@ function render(): void {
   const minChunkZ = Math.floor(top / CHUNK_SIZE)
   const maxChunkZ = Math.floor((bottom - 0.001) / CHUNK_SIZE)
 
-  const regionWorldSize = generator.regionSpacingChunks * CHUNK_SIZE
-  const minRegionX = Math.floor(left / regionWorldSize)
-  const maxRegionX = Math.floor((right - 0.001) / regionWorldSize)
-  const minRegionZ = Math.floor(top / regionWorldSize)
-  const maxRegionZ = Math.floor((bottom - 0.001) / regionWorldSize)
-  const activeRegionX = Math.floor(centerX / regionWorldSize)
-  const activeRegionZ = Math.floor(centerZ / regionWorldSize)
-
   const cellPx = ROAD_CELL_SIZE * zoom
   const chunkPx = CHUNK_SIZE * zoom
-  const regionPx = regionWorldSize * zoom
 
   // Detail LOD: zoomed out => terrain overview only; zoomed in => roads/placement/trees.
   const detailAlpha = smoothstep01((zoom - 0.85) / (2.0 - 0.85))
@@ -176,17 +164,6 @@ function render(): void {
         ctx.fillRect((wx - left) * zoom, (wz - top) * zoom, stepWorld * zoom + 0.5, stepWorld * zoom + 0.5)
       }
     }
-  }
-
-  // Highlight the region that contains the view center.
-  if (showRegions.value) {
-    const x = (activeRegionX * regionWorldSize - left) * zoom
-    const y = (activeRegionZ * regionWorldSize - top) * zoom
-    ctx.save()
-    ctx.fillStyle = palette.region
-    ctx.globalAlpha = 0.07
-    ctx.fillRect(x, y, regionPx, regionPx)
-    ctx.restore()
   }
 
   const visible: TownChunkData[] = []
@@ -337,64 +314,6 @@ function render(): void {
     ctx.restore()
   }
 
-  // Pass 3: placement regions and their structure starts.
-  if (showRegions.value) {
-    const regions: Array<{ x: number; y: number; rx: number; rz: number; anchor: { x: number; z: number } }> = []
-    for (let regionZ = minRegionZ; regionZ <= maxRegionZ; regionZ++) {
-      for (let regionX = minRegionX; regionX <= maxRegionX; regionX++) {
-        regions.push({
-          x: (regionX * regionWorldSize - left) * zoom,
-          y: (regionZ * regionWorldSize - top) * zoom,
-          rx: regionX,
-          rz: regionZ,
-          anchor: generator.getRegionAnchor(regionX, regionZ),
-        })
-      }
-    }
-
-    ctx.save()
-    ctx.strokeStyle = palette.region
-    ctx.globalAlpha = 0.55
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([7, 5])
-    for (const region of regions) {
-      ctx.strokeRect(region.x, region.y, regionPx, regionPx)
-    }
-    ctx.setLineDash([])
-
-    ctx.fillStyle = palette.region
-    ctx.globalAlpha = 0.9
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-    ctx.textBaseline = 'top'
-    ctx.textAlign = 'right'
-    for (const region of regions) {
-      ctx.fillText(`region ${region.rx}, ${region.rz}`, region.x + regionPx - 6, region.y + 5)
-    }
-    ctx.textAlign = 'left'
-
-    for (const region of regions) {
-      const anchorX = (region.anchor.x * CHUNK_SIZE - left) * zoom
-      const anchorZ = (region.anchor.z * CHUNK_SIZE - top) * zoom
-      ctx.globalAlpha = 0.65
-      ctx.lineWidth = 2
-      ctx.strokeRect(anchorX, anchorZ, chunkPx, chunkPx)
-
-      const centerX = anchorX + chunkPx / 2
-      const centerZ = anchorZ + chunkPx / 2
-      ctx.globalAlpha = 0.95
-      ctx.beginPath()
-      ctx.arc(centerX, centerZ, 3.2, 0, Math.PI * 2)
-      ctx.fill()
-
-      if (zoom >= 1.35) {
-        ctx.globalAlpha = 0.85
-        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-        ctx.fillText(`start ${region.anchor.x}, ${region.anchor.z}`, centerX + 6, centerZ - 13)
-      }
-    }
-    ctx.restore()
-  }
-
   // Pass 4: coordinates inside each chunk (only when they fit).
   if (zoom >= 1.25 && showDetail) {
     ctx.fillStyle = palette.label
@@ -431,7 +350,7 @@ function render(): void {
     ],
     [
       'Grid',
-      `chunk ${CHUNK_SIZE}² · road cell ${ROAD_CELL_SIZE}² · region ${generator.regionSpacingChunks} chunks (${regionWorldSize}²)`,
+      `chunk ${CHUNK_SIZE}² · road cell ${ROAD_CELL_SIZE}²`,
     ],
     [
       'Scale',
@@ -630,7 +549,6 @@ watch(maxLifeMax, () => {
   if (maxLifeMin.value > maxLifeMax.value) maxLifeMax.value = maxLifeMin.value
   applyScaleRanges()
 })
-watch(showRegions, scheduleRender)
 watch(showAttractors, scheduleRender)
 watch(showPlacement, scheduleRender)
 watch(showTerrain, scheduleRender)
@@ -690,7 +608,6 @@ useLazyRender(() => stage.value?.getCanvas(), render)
     <div class="demo-controls">
       <NumberField v-model="seed" label="Seed" :step="1" />
       <CheckField v-model="showTerrain" label="Terrain (zoomed out)" />
-      <CheckField v-model="showRegions" label="Highlight regions" />
       <CheckField v-model="showAttractors" label="Show attractors" />
       <CheckField v-model="showPlacement" label="Show placement" />
       <div class="demo-actions">
@@ -763,8 +680,7 @@ useLazyRender(() => stage.value?.getCanvas(), render)
     </div>
 
     <p class="demo-hint">
-      拖拽平移, 滚轮或双指捏合缩放, 蓝线为 chunk 边界（{{ CHUNK_SIZE }}×{{ CHUNK_SIZE }} 世界单位）·
-      紫色虚线为 placement region，紫色方块为 region 内选中的小镇起始 chunk。
+      拖拽平移, 滚轮或双指捏合缩放, 蓝线为 chunk 边界（{{ CHUNK_SIZE }}×{{ CHUNK_SIZE }} 世界单位）。
       每个小镇的生长规模（半径/道路上限）与 max-life 会按自身种子在设定范围内随机；散点数量由 Max attractors 控制。
     </p>
   </section>

@@ -91,10 +91,8 @@ export class TownGenerator {
     private readonly referenceReachChunks: number;
     public readonly terrain: TownTerrain;
 
-    /** Baked structure starts (pieces + precise bounds). Source-start storage. */
-    private readonly starts: LRUCacheLinked<string, TownStructureStart | null>;
-    /** Target-chunk structure references (Minecraft: chunk.structureReferences). */
-    private readonly chunkReferences: LRUCacheLinked<string, TownStructureReference[]>;
+    /** Baked structure starts (pieces + precise bounds), only valid anchor starts. */
+    private readonly starts: LRUCacheLinked<string, TownStructureStart>;
     /** Final chunk output cache (result of the linear pipeline). */
     private readonly chunks: LRUCacheLinked<string, TownChunkData>;
 
@@ -137,37 +135,27 @@ export class TownGenerator {
         const townCapacity = options.townCacheCapacity ?? 64;
         const chunkCapacity = options.chunkCacheCapacity ?? 1024;
         this.starts = new LRUCacheLinked(townCapacity);
-        this.chunkReferences = new LRUCacheLinked(chunkCapacity);
         this.chunks = new LRUCacheLinked(chunkCapacity);
     }
 
     /**
-     * Potential structure chunk for the region containing (chunkX, chunkZ).
+     * Potential structure chunk for the placement grid cell containing (chunkX, chunkZ).
      *
-     * Floors the chunk coordinate into its spaced-grid region, then picks a
+     * Floors the chunk coordinate into its spaced-grid cell, then picks a
      * deterministic offset in [0, spacing - separation) with mixSeed + TownRandom.
      */
     public getAnchorChunk(chunkX: number, chunkZ: number): ChunkPos {
         const spacing = this.placement.spacing;
-        const regionX = floorDiv(Math.floor(chunkX), spacing);
-        const regionZ = floorDiv(Math.floor(chunkZ), spacing);
+        const gridX = floorDiv(Math.floor(chunkX), spacing);
+        const gridZ = floorDiv(Math.floor(chunkZ), spacing);
         const limit = spacing - this.placement.separation;
         const random = new TownRandom(
-            seed32(this.levelSeed, regionX, regionZ, this.placement.salt),
+            seed32(this.levelSeed, gridX, gridZ, this.placement.salt),
         );
         return {
-            x: regionX * spacing + random.nextSpread(limit, this.placement.spreadType),
-            z: regionZ * spacing + random.nextSpread(limit, this.placement.spreadType),
+            x: gridX * spacing + random.nextSpread(limit, this.placement.spreadType),
+            z: gridZ * spacing + random.nextSpread(limit, this.placement.spreadType),
         };
-    }
-
-    /** Potential structure chunk for one spaced-grid region cell. */
-    public getRegionAnchor(regionX: number, regionZ: number): ChunkPos {
-        const spacing = this.placement.spacing;
-        return this.getAnchorChunk(
-            Math.floor(regionX) * spacing,
-            Math.floor(regionZ) * spacing,
-        );
     }
 
     /** Simple deterministic frequency check for a candidate anchor chunk. */
@@ -199,32 +187,25 @@ export class TownGenerator {
      * STRUCTURE_STARTS stage (Minecraft-like): bake structure pieces and their
      * precise bounding boxes for one potential anchor chunk.
      *
-     * `chunk` may be any chunk position; only the RandomSpread anchor chunk for
-     * its region can produce a start.
+     * Only actual anchor chunks produce starts; non-anchor chunks return null
+     * without being cached, so the LRU only holds fully baked towns.
      */
     public getStructureStart(chunk: ChunkPos): TownStructureStart | null {
         const cx = Math.floor(chunk.x);
         const cz = Math.floor(chunk.z);
         const key = chunkKey(cx, cz);
         const cached = this.starts.get(key);
-        if (cached !== undefined) return cached;
+        if (cached) return cached;
 
         const potentialAnchor = this.getAnchorChunk(cx, cz);
-        const isPlacementChunk = potentialAnchor.x === cx && potentialAnchor.z === cz;
-        if (!isPlacementChunk) {
-            this.starts.set(key, null);
-            return null;
-        }
+        if (potentialAnchor.x !== cx || potentialAnchor.z !== cz) return null;
 
         const anchorChunk: ChunkPos = {x: cx, z: cz};
-        let start: TownStructureStart | null = null;
-        if (this.isAnchorAllowed(anchorChunk)) {
-            const meta = this.resolveTownMeta(anchorChunk);
-            if (meta) {
-                start = this.bakeStructureStart(anchorChunk, meta);
-            }
-        }
+        if (!this.isAnchorAllowed(anchorChunk)) return null;
+        const meta = this.resolveTownMeta(anchorChunk);
+        if (!meta) return null;
 
+        const start = this.bakeStructureStart(anchorChunk, meta);
         this.starts.set(key, start);
         return start;
     }
@@ -342,43 +323,32 @@ export class TownGenerator {
     }
 
     /**
-     * STRUCTURE_REFERENCES: collect starts whose bounds intersect this chunk and
-     * store the reference list on the target chunk (Minecraft: structureReferences).
+     * STRUCTURE_REFERENCES: scan nearby chunk starts and collect those whose
+     * bounds intersect this chunk (Minecraft: createReferences).
      */
     private structureReferenceStage(cx: number, cz: number): TownStructureReference[] {
-        const key = chunkKey(cx, cz);
-        const cached = this.chunkReferences.get(key);
-        if (cached) return cached;
-
-        const spacing = this.placement.spacing;
-        const reachChunks = this.referenceReachChunks;
-        const regionMinX = floorDiv(cx - reachChunks, spacing);
-        const regionMaxX = floorDiv(cx + reachChunks, spacing);
-        const regionMinZ = floorDiv(cz - reachChunks, spacing);
-        const regionMaxZ = floorDiv(cz + reachChunks, spacing);
         const chunkBB = chunkCellBounds(cx, cz);
+        const reach = this.referenceReachChunks;
         const references: TownStructureReference[] = [];
 
-        for (let regionX = regionMinX; regionX <= regionMaxX; regionX++) {
-            for (let regionZ = regionMinZ; regionZ <= regionMaxZ; regionZ++) {
-                const anchor = this.getRegionAnchor(regionX, regionZ);
-                const start = this.getStructureStart(anchor);
+        for (let z = cz - reach; z <= cz + reach; z++) {
+            for (let x = cx - reach; x <= cx + reach; x++) {
+                const start = this.getStructureStart({x, z});
                 if (!start || !start.isValid) continue;
                 if (!intersectsBoundingBox(start.boundingBox, chunkBB)) continue;
                 references.push({
                     structureId: start.structureId,
-                    anchorChunk: anchor,
+                    anchorChunk: {x, z},
                 });
             }
         }
 
-        this.chunkReferences.set(key, references);
         return references;
     }
 
     /** FULL: place intersecting pieces and build the final chunk data. */
     private fullStage(cx: number, cz: number): TownChunkData {
-        const references = this.chunkReferences.get(chunkKey(cx, cz)) ?? [];
+        const references = this.structureReferenceStage(cx, cz);
         const roads = new Uint8Array(CELLS_PER_CHUNK_MASK);
         const tiles = new Uint8Array(CELLS_PER_CHUNK_MASK);
         const starts: StructureStartRef[] = [];
@@ -457,18 +427,18 @@ export class TownGenerator {
         );
     }
 
-    /** Nearest valid town start for a world position. Searches a 5 x 5 region window. */
+    /** Nearest valid town start for a world position. */
     public findNearestTown(worldX: number, worldZ: number): TownStart | null {
-        const regionSize = this.placement.spacing * CHUNK_SIZE;
-        const regionX = Math.floor(worldX / regionSize);
-        const regionZ = Math.floor(worldZ / regionSize);
+        const chunkX = Math.floor(worldX / CHUNK_SIZE);
+        const chunkZ = Math.floor(worldZ / CHUNK_SIZE);
+        const reach = this.placement.spacing * 3;
 
         let best: TownStart | null = null;
         let bestDistance = Number.POSITIVE_INFINITY;
 
-        for (let dz = -2; dz <= 2; dz++) {
-            for (let dx = -2; dx <= 2; dx++) {
-                const anchor = this.getRegionAnchor(regionX + dx, regionZ + dz);
+        for (let dz = -reach; dz <= reach; dz++) {
+            for (let dx = -reach; dx <= reach; dx++) {
+                const anchor = {x: chunkX + dx, z: chunkZ + dz};
                 const start = this.getStructureStart(anchor);
                 if (!start || !start.isValid) continue;
                 const meta = start.pieces[0].meta;
@@ -492,11 +462,6 @@ export class TownGenerator {
 
     public get cachedChunkCount(): number {
         return this.chunks.size;
-    }
-
-    /** Region width in chunks (RandomSpread placement spacing). */
-    public get regionSpacingChunks(): number {
-        return this.placement.spacing;
     }
 
     public get cachedTownCount(): number {

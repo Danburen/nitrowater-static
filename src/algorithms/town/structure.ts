@@ -14,9 +14,9 @@ export type SpreadType = "linear" | "triangular";
 
 /** Random spread placement, expressed in chunks. */
 export interface RandomSpreadPlacement {
-    /** Region size in chunks. One candidate anchor per region cell. */
+    /** Placement grid cell size in chunks. One candidate anchor per grid cell. */
     spacing: number;
-    /** Minimum distance (in chunks) kept between anchors in adjacent regions. */
+    /** Minimum distance (in chunks) kept between anchors in adjacent grid cells. */
     separation: number;
     /** Placement salt, mixed into anchor/frequency hashes. */
     salt: number | bigint;
@@ -124,10 +124,10 @@ export interface TownStructureDefinition {
 }
 
 /**
- * 8-chunk regions (512 world units), separation 4 chunks.
+ * 8-chunk placement grid cells (512 world units), separation 4 chunks.
  *
  * Offsets are picked in [0, spacing - separation), so two anchors in adjacent
- * regions are at least (separation + 1) chunks apart. With radius 120
+ * grid cells are at least (separation + 1) chunks apart. With radius 120
  * (diameter 240 = 3.75 chunks) towns stay visually separate.
  */
 export const TOWN_PLACEMENT: RandomSpreadPlacement = {
