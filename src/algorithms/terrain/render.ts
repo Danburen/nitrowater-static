@@ -1,7 +1,7 @@
 import {
-    BIOME_PROFILES,
     BIOME_VALUES,
     Biome,
+    biomeRgb,
     classifyBiome,
     computeSnowCover,
     computeTemperature,
@@ -11,8 +11,10 @@ import type { TerrainFieldOptions } from "./field.ts";
 import type { BiomeMap } from "./map.ts";
 import { fillWrappedPolygon, liftedPoint } from "../voronoi/index.ts";
 import type { Domain, Vec2, VoronoiGraph } from "../voronoi/index.ts";
+import { mixRgb, rgbToCss, shadeRgb } from "../../utils/color.ts";
+import type { Rgb } from "../../utils/color.ts";
 
-const BIOME_RGB = BIOME_VALUES.map((biome) => hexToRgb(BIOME_PROFILES[biome].color));
+const BIOME_RGB = BIOME_VALUES.map((biome) => biomeRgb(biome));
 
 /** Fill Voronoi cells with their biome color, shaded by elevation. */
 export function drawBiomes(
@@ -25,8 +27,8 @@ export function drawBiomes(
     for (const cell of graph.cells) {
         if (!cell.bounded) continue;
 
-        const rgb = shade(BIOME_RGB[map.biomeAt(cell.site)], map.elevation[cell.site]);
-        ctx.fillStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+        const rgb = shadeRgb(BIOME_RGB[map.biomeAt(cell.site)], 0.7 + 0.6 * map.elevation[cell.site]);
+        ctx.fillStyle = rgbToCss(rgb);
         fillWrappedPolygon(ctx, cell.polygon, graph, width, height);
 
         const snow = map.snowCover[cell.site];
@@ -101,8 +103,8 @@ export function drawDelaunayTerrain(
         elevation /= 3;
         snow = Math.round(snow / 3);
 
-        const rgb = applySnow(shade(BIOME_RGB[biome], elevation), snow);
-        ctx.fillStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+        const rgb = applySnow(shadeRgb(BIOME_RGB[biome], 0.7 + 0.6 * elevation), snow);
+        ctx.fillStyle = rgbToCss(rgb);
         fillWrappedPolygon(ctx, triangle, graph, width, height);
     }
 }
@@ -151,7 +153,7 @@ export function drawPixelTerrain(
                 ? 0
                 : computeSnowCover(temperature, sample.moisture);
             const rgb = applySnow(
-                shade(BIOME_RGB[biome], sample.elevation),
+                shadeRgb(BIOME_RGB[biome], 0.7 + 0.6 * sample.elevation),
                 snow,
             );
             const index = (y * width + x) * 4;
@@ -166,41 +168,9 @@ export function drawPixelTerrain(
     ctx.putImageData(image, 0, 0);
 }
 
-function hexToRgb(hex: string): readonly [number, number, number] {
-    const value = Number.parseInt(hex.slice(1), 16);
-
-    return [
-        (value >> 16) & 0xff,
-        (value >> 8) & 0xff,
-        value & 0xff,
-    ];
-}
-
-/** Slightly darken low ground and brighten high ground. */
-function shade(
-    rgb: readonly [number, number, number],
-    elevation: number,
-): readonly [number, number, number] {
-    const factor = 0.7 + 0.6 * elevation;
-
-    return [
-        Math.min(255, Math.round(rgb[0] * factor)),
-        Math.min(255, Math.round(rgb[1] * factor)),
-        Math.min(255, Math.round(rgb[2] * factor)),
-    ];
-}
-
-function applySnow(
-    rgb: readonly [number, number, number],
-    snowCover: number,
-): readonly [number, number, number] {
+function applySnow(rgb: Rgb, snowCover: number): Rgb {
     if (snowCover === 0) return rgb;
 
     const alpha = snowCover >= 2 ? 0.9 : 0.5;
-
-    return [
-        Math.round(rgb[0] * (1 - alpha) + 255 * alpha),
-        Math.round(rgb[1] * (1 - alpha) + 255 * alpha),
-        Math.round(rgb[2] * (1 - alpha) + 255 * alpha),
-    ];
+    return mixRgb(rgb, [255, 255, 255], alpha);
 }

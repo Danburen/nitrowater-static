@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>空间殖民 vs MST+噪声（四邻域晶格）</title>
+<style>
+  body { font-family: sans-serif; margin: 12px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .col { display: flex; flex-direction: column; align-items: flex-start; }
+  canvas { border: 1px solid #000; }
+  button { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="col">
+    <h3>空间殖民（四邻域，有吸引才长，带寿命）</h3>
+    <canvas id="c1"></canvas>
+    <button onclick="runColonization()">重新生成</button>
+  </div>
+  <div class="col">
+    <h3>MST + 噪声（四邻域随机游走栅格化）</h3>
+    <canvas id="c2"></canvas>
+    <button onclick="runMST()">重新生成</button>
+  </div>
+</div>
+
+<script>
+// ========== 共用常量 ==========
+const N = 24;
+const CELL = 22;
+const W = N * CELL, H = N * CELL;
+const EMPTY = 0, ROAD = 1, NODE = 2;
+const DIRS4 = [{x:0,y:-1},{x:0,y:1},{x:-1,y:0},{x:1,y:0}];
+
+function randInt(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function initGrid() {
+  const g = [];
+  for (let y = 0; y < N; y++) {
+    g[y] = [];
+    for (let x = 0; x < N; x++) g[y][x] = EMPTY;
+  }
+  return g;
+}
+
+function drawGrid(ctx, grid) {
+  ctx.clearRect(0, 0, W, H);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const v = grid[y][x];
+      if (v === EMPTY) continue;
+      ctx.fillStyle = v === ROAD ? '#111' : '#e00';
+      ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+    }
+  }
+  ctx.strokeStyle = '#eee';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= N; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, H);
+    ctx.moveTo(0, i * CELL); ctx.lineTo(W, i * CELL);
+    ctx.stroke();
+  }
+}
+
+// 共用值噪声
+function makeNoise(seed) {
+  const size = 64;
+  const g = [];
+  let s = seed;
+  function rnd() { s = (s * 9301 + 49297) % 233280; return s / 233280; }
+  for (let i = 0; i < size; i++) {
+    g[i] = [];
+    for (let j = 0; j < size; j++) g[i][j] = rnd();
+  }
+  return function (x, y) {
+    const gx = (x / N) * size, gy = (y / N) * size;
+    const x0 = Math.floor(gx) % size, y0 = Math.floor(gy) % size;
+    const x1 = (x0 + 1) % size, y1 = (y0 + 1) % size;
+    const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
+    const a = g[x0][y0], b = g[x1][y0];
+    const c = g[x0][y1], d = g[x1][y1];
+    return a*(1-fx)*(1-fy) + b*fx*(1-fy) + c*(1-fx)*fy + d*fx*fy;
+  };
+}
+
+// 共用：随机撒实体点
+function scatterNodes(grid, count) {
+  const nodes = [];
+  const used = new Set();
+  while (nodes.length < count) {
+    const x = randInt(1, N - 2), y = randInt(1, N - 2);
+    const k = y * N + x;
+    if (used.has(k)) continue;
+    used.add(k);
+    nodes.push({x, y});
+    grid[y][x] = NODE;
+  }
+  return nodes;
+}
+
+// ========== 1. 空间殖民 ==========
+const c1 = document.getElementById('c1');
+c1.width = W; c1.height = H;
+const ctx1 = c1.getContext('2d');
+
+function runColonization() {
+    // ---- 初始化 ----
+    const grid = initGrid();
+    const nodes = scatterNodes(grid, 40);
+    const noise = makeNoise(777);
+    // 种子：从网格中心开始长，中心标记为道路
+    const seed = {x: Math.floor(N/2), y: Math.floor(N/2)};
+    if (grid[seed.y][seed.x] === EMPTY) grid[seed.y][seed.x] = ROAD;
+    // 分支集合：每个分支记录位置、当前方向(dx,dy)、寿命
+    // life 表示"连续多少轮没吃到吸引点"，吃到就清零
+    let branches = [{x: seed.x, y: seed.y, dx: 0, dy: 0, life: 0}];
+    // ---- 参数 ----
+    const influence = 7;    // 影响距离：吸引点只认这个范围内的分支
+    const maxLife = 12;     // 最大寿命：太久没吃到吸引点的分支死亡
+    const inertiaW = 0.6;   // 惯性权重：鼓励保持原方向
+    const noiseW = 0.5;     // 噪声权重：制造弯曲
+    const attractW = 1.4;   // 吸引权重：朝吸引点方向走
+    // ---- 主循环 ----
+    for (let iter = 0; iter < 3000; iter++) {
+        // 第 1 步：为每个吸引点找最近的、在影响距离内的分支
+        let closest = nodes.map(() => null);
+        for (let a = 0; a < nodes.length; a++) {
+            if (grid[nodes[a].y][nodes[a].x] !== NODE) { closest[a] = null; continue; } // 已被吃掉的跳过
+            let best = null, bestD = Infinity;
+            for (let b = 0; b < branches.length; b++) {
+                const d = dist(nodes[a], branches[b]);
+                if (d < bestD) { bestD = d; best = branches[b]; }   // 找最近分支
+            }
+            if (bestD < influence) closest[a] = best;             // 超出影响距离就不归任何分支管
+        }
+        // 第 2 步：每个分支把"归自己管"的吸引点方向求和，得到吸引方向
+        let dirs = branches.map(() => ({x:0, y:0, n:0}));
+        for (let a = 0; a < nodes.length; a++) {
+            if (grid[nodes[a].y][nodes[a].x] !== NODE) continue;
+            const b = closest[a];
+            if (!b) continue;
+            const idx = branches.indexOf(b);
+            const dx = nodes[a].x - b.x;
+            const dy = nodes[a].y - b.y;
+            const len = Math.hypot(dx, dy) || 1;
+            dirs[idx].x += dx / len;    // 单位方向向量累加
+            dirs[idx].y += dy / len;
+            dirs[idx].n++;              // 统计有几个吸引点指向它
+        }
+        // 第 3 步：每个分支在四方向里选最优走一格
+        let newBranches = [];
+        for (let b = 0; b < branches.length; b++) {
+            const br = branches[b];
+            if (dirs[b].n === 0) continue;      // 没吸引点管它，本轮不长
+            if (br.life > maxLife) continue;    // 寿命耗尽，淘汰
+            // 吸引方向的单位向量
+            const len = Math.hypot(dirs[b].x, dirs[b].y) || 1;
+            const ax = dirs[b].x / len, ay = dirs[b].y / len;
+            const nv = noise(br.x, br.y) * 2 - 1;   // 噪声值 [-1,1]
+            // 在四个方向里打分选最高
+            let best = null, bestScore = -Infinity;
+            for (const d of DIRS4) {                    // DIRS4 = 上下左右四个方向
+                const nx = br.x + d.x, ny = br.y + d.y;
+                if (nx < 1 || nx >= N - 1 || ny < 1 || ny >= N - 1) continue; // 别出界
+                if (grid[ny][nx] === ROAD) continue;                            // 别走已修的路
+                const attractScore = ax * d.x + ay * d.y;              // 方向与吸引方向的一致性
+                const inertiaScore = br.dx * d.x + br.dy * d.y;        // 与上一步方向的一致性
+                const perp = d.x * -ay + d.y * ax;                     // 垂直于吸引方向的分量
+                const noiseScore = nv * perp;                          // 噪声沿垂直方向扰动
+                const score = attractW * attractScore
+                    + inertiaW * inertiaScore
+                    + noiseW  * noiseScore;
+                if (score > bestScore) { bestScore = score; best = {x:nx, y:ny, dx:d.x, dy:d.y}; }
+            }
+            if (!best) continue;
+
+            // 走到 best：如果是吸引点，说明吃掉了它，寿命清零；否则寿命+1
+            const ate = grid[best.y][best.x] === NODE;
+            grid[best.y][best.x] = ROAD;
+            newBranches.push({
+                x: best.x, y: best.y, dx: best.dx, dy: best.dy,
+                life: ate ? 0 : br.life + 1
+            });
+        }
+        // 第 4 步：新分支去重（同一格只留一个），合并进分支集合
+        const seen = new Set();
+        const unique = [];
+        for (const p of newBranches) {
+            const k = p.y * N + p.x;
+            if (seen.has(k)) continue;
+            seen.add(k);
+            unique.push(p);
+        }
+        branches = branches.concat(unique);
+        branches = branches.filter(b => b.life <= maxLife);   // 淘汰超寿命分支
+        // 第 5 步：检查终止条件——吸引点全吃完，或本轮没有新分支
+        let remaining = 0;
+        for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++)
+                if (grid[y][x] === NODE) remaining++;
+        if (remaining === 0 || unique.length === 0) break;
+    }
+
+    drawGrid(ctx1, grid);   // 画出最终网格
+}
+
+// ========== 2. MST + 噪声 ==========
+const c2 = document.getElementById('c2');
+c2.width = W; c2.height = H;
+const ctx2 = c2.getContext('2d');
+
+function randomWalkPath(start, end, noise, noiseW) {
+  let cur = {x: start.x, y: start.y};
+  const path = [{x: cur.x, y: cur.y}];
+  let guard = 0;
+  while ((cur.x !== end.x || cur.y !== end.y) && guard++ < 2000) {
+    let cands = [];
+    for (const d of DIRS4) {
+      const nx = cur.x + d.x, ny = cur.y + d.y;
+      if (nx < 1 || nx >= N - 1 || ny < 1 || ny >= N - 1) continue;
+      cands.push({x:nx, y:ny, dx:d.x, dy:d.y});
+    }
+    if (cands.length === 0) break;
+
+    let best = null, bestScore = -Infinity;
+    for (const c of cands) {
+      const dx = end.x - cur.x, dy = end.y - cur.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const attract = (c.dx * dx + c.dy * dy) / len;
+      const nv = noise(c.x, c.y) * 2 - 1;
+      const perp = c.dx * -dy / len + c.dy * dx / len;
+      const score = attract + noiseW * nv * perp;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    if (Math.random() < 0.18) best = cands[randInt(0, cands.length - 1)];
+
+    cur = {x: best.x, y: best.y};
+    path.push({x: cur.x, y: cur.y});
+  }
+  return path;
+}
+
+function runMST() {
+  const grid = initGrid();
+  const nodes = scatterNodes(grid, 28);
+
+  const M = nodes.length;
+  const inTree = new Array(M).fill(false);
+  const edges = [];
+  inTree[0] = true;
+  for (let k = 1; k < M; k++) {
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < M; i++) {
+      if (!inTree[i]) continue;
+      for (let j = 0; j < M; j++) {
+        if (inTree[j]) continue;
+        const d = dist(nodes[i], nodes[j]);
+        if (d < bestD) { bestD = d; best = [i, j]; }
+      }
+    }
+    inTree[best[1]] = true;
+    edges.push(best);
+  }
+
+  const noise = makeNoise(2024);
+  const noiseW = 1.6;
+
+  for (const [i, j] of edges) {
+    const path = randomWalkPath(nodes[i], nodes[j], noise, noiseW);
+    for (const p of path) {
+      if (grid[p.y][p.x] === EMPTY) grid[p.y][p.x] = ROAD;
+    }
+  }
+
+  drawGrid(ctx2, grid);
+}
+
+// 初始运行
+runColonization();
+runMST();
+</script>
+</body>
+</html>

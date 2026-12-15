@@ -1,4 +1,6 @@
 import { clamp01 } from "../../utils/math.ts";
+import { hexToRgb } from "../../utils/color.ts";
+import type { Rgb } from "../../utils/color.ts";
 
 /** Biome codes. A const object keeps this erasable (the project forbids enums). */
 export const Biome = {
@@ -58,6 +60,15 @@ export const BIOME_PROFILES: Readonly<Record<Biome, BiomeProfile>> = {
     [Biome.ICE]: { name: "Ice", color: "#ECECEC", terrainCost: 2.4, passable: true },
     [Biome.LAKE]: { name: "Lake", color: "#8fecff", terrainCost: 8, passable: false },
 };
+
+/** Biome base color as a numeric RGB tuple (cached). */
+const BIOME_RGB: Readonly<Record<Biome, Rgb>> = Object.fromEntries(
+    BIOME_VALUES.map((biome) => [biome, hexToRgb(BIOME_PROFILES[biome].color)]),
+) as Record<Biome, Rgb>;
+
+export function biomeRgb(biome: Biome): Rgb {
+    return BIOME_RGB[biome];
+}
 
 /**
  * Base biome classification. This is generated once and never changes with

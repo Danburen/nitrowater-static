@@ -1,9 +1,9 @@
-<script setup lang="ts">
-const model = defineModel<number>()
+<script setup lang="ts" generic="T extends string | number">
+const model = defineModel<T>({ required: true })
 
 defineProps<{
   label: string
-  options: readonly { value: number; label: string }[]
+  options: readonly { value: T; label: string }[]
 }>()
 </script>
 

@@ -5,20 +5,28 @@ import { demoGroups } from './play/demos'
 const DEFAULT_TITLE = 'NitroWater 工具站'
 
 /** One layout + sub-nav per demo group; demos come from the shared registry. */
-const demoRoutes: RouteRecordRaw[] = demoGroups.map((group) => ({
-  path: group.base,
-  component: () => import('./play/LabLayout.vue'),
-  meta: { title: `${group.label} · NitroWater` },
-  children: [
-    { path: '', redirect: group.demos[0]?.route ?? '/play' },
-    ...group.demos.map((demo) => ({
-      path: demo.route.slice(group.base.length).replace(/^\//, ''),
-      name: `${group.key}-${demo.slug}`,
-      component: demo.load,
-      meta: { title: `${demo.title} · NitroWater` },
-    })),
-  ],
-}))
+const demoRoutes: RouteRecordRaw[] = demoGroups.map((group) => {
+  const hasIndexDemo = group.demos.some((demo) => demo.route === group.base)
+  return {
+    path: group.base,
+    component: () => import('./play/LabLayout.vue'),
+    meta: { title: `${group.label} · NitroWater` },
+    children: [
+      ...(hasIndexDemo
+        ? []
+        : [{ path: '', redirect: group.demos[0]?.route ?? '/play' }]),
+      ...group.demos.map((demo) => {
+        const path = demo.route.slice(group.base.length).replace(/^\//, '')
+        return {
+          path,
+          name: path === '' ? group.key : `${group.key}-${demo.slug}`,
+          component: demo.load,
+          meta: { title: `${demo.title} · NitroWater` },
+        }
+      }),
+    ],
+  }
+})
 
 export const router = createRouter({
   // History mode gives clean paths like /play/terrain-generator/voronoi.

@@ -88,6 +88,7 @@
 
 .demo-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -210,4 +211,22 @@
   line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .demo-page {
+    padding: 16px 12px 40px;
+  }
+
+  .demo-head h1 {
+    font-size: 1.5em;
+  }
+
+  .demo-controls {
+    align-items: flex-start;
+  }
+
+  .demo-actions button {
+    min-height: 36px;
+  }
 }

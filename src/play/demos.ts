@@ -60,6 +60,22 @@ export const demoGroups: readonly DemoGroup[] = [
     ],
   },
   {
+    key: 'town',
+    label: '小镇实验室',
+    base: '/play/town',
+    demos: [
+      {
+        slug: 'town',
+        title: 'Minecraft 式小镇生成',
+        description: 'Minecraft chunkgen + noise-terrain + 空间殖民：按区块流式生成完整小镇与建筑布局。',
+        route: '/play/town',
+        navLabel: '小镇生成',
+        thumbnail: 'town-generator.jpg',
+        load: () => import('./town/TownDemo.vue'),
+      },
+    ],
+  },
+  {
     key: 'visual',
     label: '视觉实验室',
     base: '/play/visual',
